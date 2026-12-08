@@ -1,0 +1,13 @@
+# Code checks for DeepSeek Harness.
+#
+# `dsh plugin add` registers this package's `dsh.bundle` manifest, so the
+# plugin mounts without an extra command-line option. It uses the checker a
+# project already has and stays silent where there is none. The README lists
+# every setting.
+
+- insert:
+    - id: code-checker
+      name: '@natgurlain/dsh-code-checker'
+      config:
+        timeLimitMs: 2000
+        maxErrors: 8
