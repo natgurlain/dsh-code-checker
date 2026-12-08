@@ -93,7 +93,8 @@ function typescript(path: string): Tool | undefined {
     start: async (launcher, mode) => new LspChecker(await launcher.start({ argv: [program, '--lsp', '--stdio'], cwd: root, stdin: 'pipe' }, mode), {
       root,
       extensions: new Set([...TS_EXTENSIONS, '.json']),
-      settings: () => null,
+      // Otherwise it runs `npm install` for type packages it thinks are missing.
+      settings: section => ['js/ts', 'typescript', 'javascript'].includes(section) ? { tsserver: { automaticTypeAcquisition: { enabled: false } } } : null,
       covers: async (ask, uri) => {
         // A file outside every tsconfig.json would be checked with made-up settings.
         const info = await ask('custom/projectInfo', { textDocument: { uri } }) as { configFilePath?: string } | null
@@ -201,7 +202,17 @@ function pyrightServer(project: PythonProject): { script: string; name: string }
     const script = command === undefined ? undefined : real(command)
     if (script !== undefined && basename(script) === 'langserver.index.js') candidates.push({ script, name })
   }
-  return candidates.find(candidate => existsSync(candidate.script))
+  return candidates.find(candidate => atLeast(manifest(join(dirname(candidate.script), 'package.json'))?.version, ANSWERS_SINCE[candidate.name]!))
+}
+
+/** The first versions that can be asked for a file's errors; older ones announce them at a time of their choosing. */
+const ANSWERS_SINCE: Record<string, readonly number[]> = { pyright: [1, 1, 398], basedpyright: [1, 28, 2] }
+
+function atLeast(version: string | undefined, wanted: readonly number[]): boolean {
+  if (version === undefined) return false
+  const parts = version.split('.').map(part => Number.parseInt(part, 10))
+  const at = wanted.findIndex((number, index) => parts[index] !== number)
+  return at < 0 || (parts[at] ?? 0) > wanted[at]!
 }
 
 const readdirSafe = (folder: string): string[] => {

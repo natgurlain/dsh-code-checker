@@ -47,21 +47,24 @@ def problems(paths, shadows):
 
 def check(changes):
     present = [change for change in changes if change["after"] is not None]
-    edited = [change["path"] for change in present if change["before"] is not None]
-    shadows = {}
-    for index, change in enumerate(present):
-        if change["before"] is None:
-            continue
-        copy = os.path.join(PRIVATE, "before-%d.py" % index)
-        with open(copy, "w", encoding="utf-8", newline="") as file:
-            file.write(change["before"])
-        shadows[change["path"]] = copy
-    before = problems(edited, shadows)
-    after = problems([change["path"] for change in present], {})
+    edited = [change for change in present if change["before"] is not None]
+    before = problems([change["path"] for change in edited], copies(edited, "before"))
+    after = problems([change["path"] for change in present], copies(present, "after"))
     return [
         {"path": path, "before": before.get(path, []), "after": after[path]}
         for path in (change["path"] for change in present)
     ]
+
+
+def copies(changes, state):
+    """Write the files as they were in one state to the private folder."""
+    written = {}
+    for index, change in enumerate(changes):
+        copy = os.path.join(PRIVATE, "%s-%d.py" % (state, index))
+        with open(copy, "w", encoding="utf-8", newline="") as file:
+            file.write(change[state])
+        written[change["path"]] = copy
+    return written
 
 
 def main():

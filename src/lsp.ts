@@ -1,4 +1,4 @@
-/** A checker that speaks the Language Server Protocol: TypeScript 7 and pyright. */
+/** A checker that speaks the Language Server Protocol and answers when asked for a file's errors: TypeScript 7 and pyright. */
 
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -27,11 +27,6 @@ export interface LspDiagnostic {
 
 interface Message { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 
-class LspError extends Error {
-  constructor(readonly code: number, message: string) { super(message) }
-}
-
-const METHOD_NOT_FOUND = -32_601
 const LANGUAGES: Record<string, string> = {
   '.ts': 'typescript', '.mts': 'typescript', '.cts': 'typescript', '.tsx': 'typescriptreact',
   '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascriptreact',
@@ -44,12 +39,9 @@ export class LspChecker implements Checker {
   private buffer: Buffer = Buffer.alloc(0)
   private readonly waiting = new Map<number, PromiseWithResolvers<unknown>>()
   private readonly open = new Map<string, { version: number; text: string }>()
-  private readonly published = new Map<string, { version?: number; diagnostics: LspDiagnostic[] }>()
   private readonly scanner: Scanner
-  private onPublish: () => void = () => {}
   private gone: Error | undefined
   private ready: Promise<void> | undefined
-  private pulls = true
 
   constructor(private readonly handle: SubprocessHandle, private readonly options: LspOptions) {
     this.scanner = new Scanner(options.root, options.extensions)
@@ -57,7 +49,6 @@ export class LspChecker implements Checker {
       this.gone ??= new Error('the language server ended')
       for (const answer of this.waiting.values()) answer.reject(this.gone)
       this.waiting.clear()
-      this.onPublish()
     }
     handle.done.then(lost, lost)
     handle.stdin?.on('error', lost)
@@ -114,7 +105,7 @@ export class LspChecker implements Checker {
         workspaceFolders: [{ uri, name: 'project' }],
         capabilities: {
           workspace: { configuration: true, workspaceFolders: true, didChangeWatchedFiles: { dynamicRegistration: true } },
-          textDocument: { diagnostic: {}, publishDiagnostics: { versionSupport: true } },
+          textDocument: { diagnostic: {} },
         },
         initializationOptions: {},
       })
@@ -138,34 +129,12 @@ export class LspChecker implements Checker {
 
   private close(path: string): void {
     if (!this.open.delete(path)) return
-    this.published.delete(uriOf(path))
     this.send({ method: 'textDocument/didClose', params: { textDocument: { uri: uriOf(path) } } })
   }
 
   private async problems(path: string): Promise<Problem[]> {
-    const items = await this.diagnostics(path)
-    return items.map(item => this.options.problem(item)).filter(item => item !== undefined)
-  }
-
-  private async diagnostics(path: string): Promise<LspDiagnostic[]> {
-    const uri = uriOf(path)
-    if (this.pulls) {
-      try {
-        const report = await this.ask('textDocument/diagnostic', { textDocument: { uri } }) as { items?: LspDiagnostic[] } | null
-        return report?.items ?? []
-      } catch (error) {
-        if (!(error instanceof LspError) || error.code !== METHOD_NOT_FOUND) throw error
-        this.pulls = false
-      }
-    }
-    // Older servers only announce results, each with the version of the text it is about.
-    const version = this.open.get(path)?.version
-    for (;;) {
-      if (this.gone !== undefined) throw this.gone
-      const latest = this.published.get(uri)
-      if (latest !== undefined && latest.version === version) return latest.diagnostics
-      await new Promise<void>((resolve) => { this.onPublish = resolve })
-    }
+    const report = await this.ask('textDocument/diagnostic', { textDocument: { uri: uriOf(path) } }) as { items?: LspDiagnostic[] } | null
+    return (report?.items ?? []).map(item => this.options.problem(item)).filter(item => item !== undefined)
   }
 
   private ask(method: string, params: object): Promise<unknown> {
@@ -203,13 +172,8 @@ export class LspChecker implements Checker {
       const answer = this.waiting.get(message.id as number)
       this.waiting.delete(message.id as number)
       if (message.error === undefined) answer?.resolve(message.result)
-      else answer?.reject(new LspError(message.error.code, message.error.message))
+      else answer?.reject(new Error(message.error.message))
       return
-    }
-    if (message.method === 'textDocument/publishDiagnostics') {
-      const { uri, ...rest } = message.params as { uri: string; version?: number; diagnostics: LspDiagnostic[] }
-      this.published.set(uri, rest)
-      this.onPublish()
     }
     if (message.id === undefined) return
     const result = message.method === 'workspace/configuration'
@@ -219,5 +183,4 @@ export class LspChecker implements Checker {
   }
 }
 
-/** The URI a server uses for a path; servers echo the one they were given. */
 function uriOf(path: string): string { return pathToFileURL(path).href }

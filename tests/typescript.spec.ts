@@ -1,5 +1,6 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createProject, createService } from './support.ts'
 
 const CONFIG = JSON.stringify({ compilerOptions: { strict: true, noEmit: true, noUnusedLocals: true, module: 'esnext', moduleResolution: 'bundler', types: [] }, include: ['src'] })
@@ -77,6 +78,18 @@ describe.each([['6', 'typescript'], ['7', 'typescript-7']])('TypeScript %s', (_v
     expect(await check(bare, bare.edit('src/a.ts', 'missing()\n'))).toEqual([])
     expect(launcher.started).toEqual([])
   })
+})
+
+it.each([['6', 'typescript'], ['7', 'typescript-7']])('TypeScript %s never installs type packages', async (_version, installed) => {
+  const work = createProject({ 'jsconfig.json': '{"compilerOptions":{"checkJs":true},"typeAcquisition":{"enable":true,"include":["jquery"]}}', 'package.json': '{"dependencies":{"express":"4"}}', 'a.js': '' }, { typescript: installed })
+  work.put('bin/npm', `#!/bin/sh\necho "$@" >> ${work.path('npm-was-run')}\n`)
+  chmodSync(work.path('bin/npm'), 0o755)
+  vi.stubEnv('PATH', `${work.path('bin')}:${process.env.PATH}`)
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  const { check } = createService()
+  expect(await check(work, work.edit('a.js', 'import e from "express"\nmissing(e)\n'))).toContain('a.js:2 TS2304')
+  await delay(1_500)
+  expect(existsSync(work.path('npm-was-run'))).toBe(false)
 })
 
 it('follows a changed tsconfig.json', async () => {

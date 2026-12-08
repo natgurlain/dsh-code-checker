@@ -59,8 +59,10 @@ describe('toolsFor', () => {
     command(work, 'bin/pyright-langserver')
     const env = { PATH: work.path('bin'), PYRIGHT_PYTHON_CACHE_DIR: work.path('cache') }
     expect(toolsFor(work.path('a.py'), 'python', env)).toEqual([])
-    // Once it was fetched, that copy is used.
+    // Once it was fetched, that copy is used, unless it is too old to be asked.
     work.put('cache/1.1.400/node_modules/pyright/langserver.index.js', '')
+    work.put('cache/1.1.400/node_modules/pyright/package.json', '{"version":"1.1.397"}')
+    expect(toolsFor(work.path('a.py'), 'python', env)).toEqual([])
     work.put('cache/1.1.400/node_modules/pyright/package.json', '{"version":"1.1.400"}')
     expect(toolsFor(work.path('a.py'), 'python', env).map(tool => tool.name)).toEqual(['pyright 1.1.400'])
   })

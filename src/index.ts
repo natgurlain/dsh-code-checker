@@ -105,10 +105,11 @@ export function apply(ctx: Context, config: Config): void {
     ctx.on('tools/result', (exec, result) => {
       const path = exec.name === 'read' && !result.isError ? (exec.arguments as { file_path?: unknown } | null)?.file_path : undefined
       if (typeof path !== 'string' || languageOf(path) === undefined) return
-      const access = accessFor(exec)
-      // A read-only conversation is not about to edit.
-      if (access === undefined || access.mode === 'read-only') return
-      try { service.warm(realpathSync(resolve(access.workspace, path)), access) } catch { /* not a local file */ }
+      try {
+        const access = accessFor(exec)
+        // A read-only conversation is not about to edit.
+        if (access !== undefined && access.mode !== 'read-only') service.warm(realpathSync(resolve(access.workspace, path)), access)
+      } catch { /* not a file here, or a conversation that is ending */ }
     })
   }
 }
