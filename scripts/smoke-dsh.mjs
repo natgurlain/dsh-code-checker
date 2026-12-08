@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, rmSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -130,7 +130,7 @@ async function startDsh(programs) {
   }
 }
 
-const processes = () => execFileSync('ps', ['-axww', '-o', 'command']).toString().split('\n').filter(line => line.includes(directory) && line.includes('ts-worker'))
+const processes = () => execFileSync('ps', ['-axww', '-o', 'command']).toString().split('\n').filter(line => (line.includes(directory) || line.includes(root)) && /ts-worker|mypy_worker|langserver|--lsp/u.test(line))
 const CONFIG = '{"compilerOptions":{"strict":true,"noEmit":true,"types":[]},"include":["src"]}'
 const OLD = 'export const old: string = 5\n'
 
@@ -189,11 +189,33 @@ try {
     assert.match(patched, /introduced 2 errors[^\n]*\nsrc\/a\.ts:2:14 TS2322: [^\n]*\nsrc\/c\.ts:1:14 TS2322: /u)
   } else console.log('--- apply_patch is not offered by this DSH profile; skipped')
 
+  // The other checkers, each in DSH's sandbox.
+  const seven = await project('seven', await realpath(join(root, 'node_modules/typescript-7')))
+  const [, sevenEdit] = await dsh.run(seven, steps(seven).slice(0, 2))
+  console.log(`--- TypeScript 7\n${sevenEdit}`)
+  assert.match(sevenEdit, /introduced 1 error \(TypeScript 7[^\n]*\nsrc\/a\.ts:2:14 TS2322: /u)
+  const python = async (name, tool) => {
+    const folder = join(directory, name)
+    await mkdir(join(folder, 'node_modules'), { recursive: true })
+    await writeFile(join(folder, 'pyproject.toml'), '')
+    await writeFile(join(folder, 'a.py'), 'old: int = "text"\nsize = 1\n')
+    await tool(folder)
+    const path = join(folder, 'a.py')
+    const [, result] = await dsh.run(folder, [{ name: 'read', args: { file_path: path } }, { name: 'edit', args: { file_path: path, old_string: 'size = 1', new_string: 'size: str = 1' } }])
+    console.log(`--- ${name}\n${result}`)
+    assert.match(result, /introduced 1 error [^\n]*\na\.py:2:\d+ /u)
+    assert.deepEqual((await readdir(folder)).filter(file => file.includes('cache')), [], `${name} left files in the project`)
+  }
+  await python('pyright', async folder => symlink(await realpath(join(root, 'node_modules/pyright')), join(folder, 'node_modules/pyright')))
+  if (existsSync(join(root, '.venv-test'))) await python('mypy', folder => symlink(join(root, '.venv-test'), join(folder, '.venv')))
+  else console.log('--- no .venv-test folder, so mypy is skipped')
+
   const full = await project('full', nosy)
   const [, fullEdit] = await dsh.run(full, steps(full).slice(0, 2), 'danger-full-access')
   assert.match(fullEdit, /introduced 1 error/u)
   assert.equal(existsSync(join(full, 'written-by-checker')), false, 'with full access the checker could write into the project')
 
+  console.log(`--- checkers running before DSH stops: ${processes().length}`)
   await dsh.stop()
   assert.deepEqual(processes(), [], 'a checker outlived DSH')
 

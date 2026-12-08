@@ -7,12 +7,13 @@
 // sandbox DSH applies.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync, realpathSync } from 'node:fs'
+import { copyFileSync, readFileSync, realpathSync } from 'node:fs'
 import { loadavg, cpus } from 'node:os'
 import { extname, resolve } from 'node:path'
 import { toolsFor, languageOf } from '../lib/types/find.js'
 import { CheckService } from '../lib/types/service.js'
 
+copyFileSync(new URL('../src/mypy_worker.py', import.meta.url), new URL('../lib/types/mypy_worker.py', import.meta.url))
 const [folder, ...names] = process.argv.slice(2)
 const root = realpathSync(folder)
 const files = names.map(name => realpathSync(resolve(root, name)))

@@ -49,5 +49,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Python checkers for the test
+        run: python3 -m venv .venv-test && .venv-test/bin/pip install --quiet mypy ruff
       - run: pnpm run build
       - run: pnpm run smoke
