@@ -1,0 +1,4 @@
+autoInstallPeers: false
+
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/*'

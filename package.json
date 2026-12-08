@@ -1,0 +1,89 @@
+{
+  "name": "@natgurlain/dsh-code-checker",
+  "description": "Code checks for DeepSeek Harness: after each edit the agent sees the type errors, undefined names and missing imports that edit introduced",
+  "version": "0.1.0",
+  "author": "Nat Gurlain",
+  "license": "MIT",
+  "homepage": "https://github.com/natgurlain/dsh-code-checker#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/natgurlain/dsh-code-checker.git"
+  },
+  "bugs": {
+    "url": "https://github.com/natgurlain/dsh-code-checker/issues"
+  },
+  "type": "module",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "typescript",
+    "python",
+    "type-checking",
+    "diagnostics",
+    "ai-agent"
+  ],
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.3-alpha.4 <0.3.0-0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/*.js",
+    "lib/*.py",
+    "lib/types/**/*.d.ts",
+    "cordis.patch.yml",
+    "icon.svg",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b --pretty false && tsdown && node -e \"require('node:fs').copyFileSync('src/mypy_worker.py', 'lib/mypy_worker.py')\"",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke-dsh.mjs",
+    "measure": "node scripts/measure.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
+    "@deepseek-ai/dsh-tools": ">=0.2.3-alpha.4 <0.3.0-0"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.0-alpha.3",
+    "@deepseek-ai/dsh-agent": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-llm": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-sandbox": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-sandbox-policy": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-session": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-shell": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-subprocess": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.4",
+    "@types/node": "^22.20.0",
+    "pyright": "1.1.414",
+    "tsdown": "0.22.2",
+    "typescript": "^6.0.3",
+    "typescript-7": "npm:typescript@7.0.2",
+    "vitest": "^4.1.11"
+  }
+}
