@@ -1,7 +1,7 @@
 {
   "name": "@natgurlain/dsh-code-checker",
   "description": "Code checks for DeepSeek Harness: after each edit the agent sees the type errors, undefined names and missing imports that edit introduced",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "Nat Gurlain",
   "license": "MIT",
   "homepage": "https://github.com/natgurlain/dsh-code-checker#readme",
